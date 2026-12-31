@@ -1,0 +1,53 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "palette-lab",
+  "version": "1.0.0",
+  "description": "Extract a palette from an image, adjust the colors, check text contrast and export a PNG swatch card.",
+  "author": {
+    "name": "Keldysh"
+  },
+  "extensions": {
+    "app.keldysh.desktop": {
+      "apiVersion": "1.0",
+      "displayName": "Palette Lab",
+      "permissions": [
+        "ui.render",
+        "project.files.pick",
+        "project.artifacts.write"
+      ],
+      "contributes": {
+        "views": [
+          {
+            "id": "editor",
+            "title": "Palette Lab",
+            "locations": [
+              "sidebar",
+              "project.tabs"
+            ],
+            "type": "local",
+            "entry": "ui/editor.html"
+          }
+        ],
+        "commands": [
+          {
+            "id": "open",
+            "title": "Open in Palette Lab",
+            "action": "openView",
+            "view": "editor"
+          }
+        ],
+        "fileAssociations": [
+          {
+            "extensions": [
+              "png",
+              "jpg",
+              "jpeg",
+              "webp"
+            ],
+            "command": "open"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Palette Lab</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--bg:#fcfbf8;--fg:#1f242c;--line:#d5d8dd}
+[data-theme=dark]{color-scheme:dark;--bg:#202027;--fg:#f2f1e9;--line:#464854}
+body{margin:0 auto;padding:clamp(20px,4vw,60px);max-width:1250px;background:var(--bg);color:var(--fg);font:14px -apple-system,sans-serif}
+header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:30px;font-weight:600;letter-spacing:-.7px;margin:0 auto 0 0}
+p,output{line-height:1.55;opacity:.8;overflow-wrap:anywhere}
+button,select{font:inherit;background:var(--bg);color:var(--fg);padding:9px 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+#save{background:var(--fg);color:var(--bg)}#swatches{display:grid;grid-template-columns:repeat(5,1fr);margin:28px 0;gap:6px}
+label{min-width:0}input{display:block;width:100%;height:clamp(110px,29vh,380px);border:0;background:transparent;padding:0;cursor:pointer}
+input::-webkit-color-swatch{border:0;border-radius:12px}code{display:block;text-align:center;padding:9px 0;font:500 14px ui-monospace,monospace}
+#preview{display:flex;gap:20px;align-items:center;justify-content:space-between;margin:16px 0;border-radius:12px;padding:24px}
+#sample{font:30px Georgia,serif}#score{font-weight:600}footer{margin-top:22px}
+</style></head>
+<body>
+<header><h1>Palette Lab</h1><button id="shuffle">New palette</button><button id="save">Export PNG</button></header>
+<p>Choose a project image above to extract five colors. Click any swatch to adjust it.</p>
+<section id="swatches"></section>
+<div class="row"><label for="ink">Text</label><select id="ink"></select><label for="paper">Background</label><select id="paper"></select><button id="swap">Swap</button></div>
+<div id="preview"><span id="sample">The quiet hours</span><strong id="score"></strong></div>
+<small>WCAG AA for regular text requires a contrast ratio of at least 4.5:1.</small>
+<footer><output id="message" aria-live="polite"></output></footer>
+<!-- keldysh-sdk -->
+<script>
+const $=id=>document.getElementById(id);
+let colors=["#19374a","#286d73","#d67652","#e8bb7e","#f4e5cf"];
+function hex(rgb) { return "#"+rgb.map(n=>Math.round(n).toString(16).padStart(2,"0")).join(""); }
+function luminance(color) {
+  const values=color.slice(1).match(/../g).map(s=>parseInt(s,16)/255)
+    .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+  return values[0]*.2126+values[1]*.7152+values[2]*.0722;
+}
+function update() {
+  const fg=colors[+$("ink").value],bg=colors[+$("paper").value];
+  const a=luminance(fg),b=luminance(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+  $("preview").style.background=bg; $("preview").style.color=fg;
+  $("score").textContent=ratio.toFixed(2)+":1 · "+(ratio>=4.5?"AA pass":"AA fail");
+  for(const field of [$("ink"),$("paper")]) colors.forEach((v,i)=>field.options[i].textContent=(i+1)+" · "+v.toUpperCase());
+}
+function draw() {
+  $("swatches").replaceChildren();
+  colors.forEach((v,i)=>{
+    const label=document.createElement("label"),input=document.createElement("input"),code=document.createElement("code");
+    input.type="color";input.value=v;code.textContent=v.toUpperCase();
+    input.oninput=()=>{colors[i]=input.value;code.textContent=input.value.toUpperCase();update();};
+    label.append(input,code);$("swatches").append(label);
+  });
+  update();
+}
+async function extract(data) {
+  const img=new Image();img.src="data:image/png;base64,"+data;await img.decode();
+  const c=document.createElement("canvas");c.width=c.height=96;
+  const g=c.getContext("2d");g.drawImage(img,0,0,96,96);
+  const bytes=g.getImageData(0,0,96,96).data;
+  const bins=new Map();
+  for(let i=0;i<bytes.length;i+=4) {
+    if(bytes[i+3]<128)continue;
+    const key=(bytes[i]>>5)*64+(bytes[i+1]>>5)*8+(bytes[i+2]>>5);
+    const v=bins.get(key)||[0,0,0,0];
+    for(let n=0;n<3;n++)v[n]+=bytes[i+n];v[3]++;bins.set(key,v);
+  }
+  if(!bins.size)throw Error("No opaque pixels found.");
+  const found=[...bins.values()].sort((a,b)=>b[3]-a[3]).slice(0,5).map(v=>hex(v.slice(0,3).map(n=>n/v[3])));
+  $("message").textContent=found.length+" dominant colors · repeated when fewer than five are present.";
+  colors=Array.from({length:5},(_,i)=>found[i%found.length]).sort((a,b)=>luminance(a)-luminance(b));draw();
+}
+for(const field of [$("ink"),$("paper")]){
+  for(let i=0;i<5;i++)field.add(new Option("",String(i)));
+  field.onchange=update;
+}
+$("paper").value="4";draw();
+$("swap").onclick=()=>{[$("ink").value,$("paper").value]=[$("paper").value,$("ink").value];update();};
+$("shuffle").onclick=()=>{
+  colors=colors.map(()=>hex(Array.from({length:3},()=>Math.random()*255))).sort((a,b)=>luminance(a)-luminance(b));
+  $("message").textContent="";draw();
+};
+const error=e=>$("message").textContent=e.message;
+$("save").onclick=async()=>{
+  const c=document.createElement("canvas");c.width=1500;c.height=650;
+  const g=c.getContext("2d");g.fillStyle="white";g.fillRect(0,0,1500,650);
+  colors.forEach((v,i)=>{
+    g.fillStyle=v;g.fillRect(i*300,0,300,540);g.fillStyle="#151515";g.font="32px monospace";g.textAlign="center";
+    g.fillText(v.toUpperCase(),i*300+150,606);
+  });
+  try {const result=await keldysh.save(c);$("message").textContent="Saved "+result.path;}
+  catch(e){error(e);}
+};
+addEventListener("keldysh/image",e=>extract(e.detail.data).catch(error));
+keldysh.start("Palette Lab").catch(error);
+</script></body></html>
